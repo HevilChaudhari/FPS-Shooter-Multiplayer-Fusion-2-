@@ -22,6 +22,9 @@ public class PlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             runner.AddCallbacks(this);
             Debug.Log("Callbacks Registered");
         }
+
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
     }
 
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)

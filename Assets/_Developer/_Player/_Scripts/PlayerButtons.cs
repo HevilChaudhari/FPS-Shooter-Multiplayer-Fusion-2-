@@ -7,4 +7,5 @@ public enum PlayerButtons
     Fire,
     Reload,
     Aim,
+    Sprint
 }

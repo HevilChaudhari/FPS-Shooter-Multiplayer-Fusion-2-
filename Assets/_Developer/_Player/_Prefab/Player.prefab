@@ -268,7 +268,9 @@ MonoBehaviour:
   m_RotationSpeed: 13
   m_JumpHeight: 1.5
   m_GravityScale: 2
+  m_MouseSensitivity: 1
   m_NetworkCharacterController: {fileID: 4389862748917511528}
+  m_PlayerCamera: {fileID: 7425508456449381153}
 --- !u!143 &5265779020998411698
 CharacterController:
   m_ObjectHideFlags: 0
@@ -332,7 +334,7 @@ MonoBehaviour:
   acceleration: 50
   braking: 50
   maxSpeed: 5
-  rotationSpeed: 15
+  rotationSpeed: 0
 --- !u!1 &4958353710344844873
 GameObject:
   m_ObjectHideFlags: 0

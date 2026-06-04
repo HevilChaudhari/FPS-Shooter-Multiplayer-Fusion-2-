@@ -23,16 +23,25 @@ public class InputProvider : MonoBehaviour , INetworkRunnerCallbacks
         data.MoveDirection =
             _playerInputAction.Movement.WASD.ReadValue<Vector2>();
 
-        data.Jump =
-            _playerInputAction.Movement.Jump.IsPressed();
+        data.LookDirection =
+            _playerInputAction.Movement.Look.ReadValue<Vector2>(); 
 
-        data.Fire = _playerInputAction.Action.Fire.IsPressed();
 
-        data.Aim = _playerInputAction.Action.Aim.IsPressed();
+        if (_playerInputAction.Movement.Jump.IsPressed()) 
+            data.Buttons.Set(PlayerButtons.Jump, true);
 
-        data.Reload = _playerInputAction.Action.Reload.IsPressed();
+        if (_playerInputAction.Action.Fire.IsPressed())
+            data.Buttons.Set(PlayerButtons.Fire, true);
 
-        data.Sprint = _playerInputAction.Movement.Sprint.IsPressed();
+        if (_playerInputAction.Action.Aim.IsPressed())
+            data.Buttons.Set(PlayerButtons.Aim, true);
+
+        if (_playerInputAction.Movement.Sprint.IsPressed())
+            data.Buttons.Set(PlayerButtons.Sprint, true);
+
+        if (_playerInputAction.Action.Reload.IsPressed())
+            data.Buttons.Set(PlayerButtons.Reload, true);
+
 
         input.Set(data);
     }

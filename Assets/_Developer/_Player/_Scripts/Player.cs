@@ -8,19 +8,61 @@ public class Player : NetworkBehaviour
     [SerializeField] private float m_RotationSpeed = 720f;
     [SerializeField] private float m_JumpHeight = 1.5f;
     [SerializeField] private float m_GravityScale = 1f;
+    [SerializeField] private float m_MouseSensitivity = 0.1f;
+
+    [Networked]
+    public int Health { get; set; } = 100;
+
+    private float _pitch;
 
     [SerializeField] private NetworkCharacterController m_NetworkCharacterController;
 
-    private bool _previousJump;
+    [SerializeField] private Camera m_PlayerCamera;
+
+    private NetworkButtons _previousButtons;
 
     public override void FixedUpdateNetwork()
     {
         if (GetInput(out NetworkInputData inputData))
         {
             HandleJump(inputData);
+            HandleLook(inputData);
             HandleMovement(inputData);
             HandleFire(inputData);
             HandleAim(inputData);
+            HandleSprint(inputData);
+
+            _previousButtons = inputData.Buttons;
+        }
+    }
+
+    private void HandleLook(NetworkInputData inputData)
+    {
+        Vector2 look = inputData.LookDirection;
+
+        // Yaw (left/right)
+        transform.Rotate(
+            Vector3.up,
+            look.x * m_MouseSensitivity);
+
+        // Pitch (up/down)
+        _pitch -= look.y * m_MouseSensitivity;
+        _pitch = Mathf.Clamp(_pitch, -80f, 80f);
+
+        m_PlayerCamera.transform.localRotation =
+            Quaternion.Euler(_pitch, 0f, 0f);
+    }
+
+    private void HandleSprint(NetworkInputData inputData)
+    {
+        if(inputData.Buttons.IsSet(PlayerButtons.Sprint))
+        {
+            Debug.Log("Sprinting");
+            m_NetworkCharacterController.maxSpeed = m_SprintMoveSpeed;
+        }
+        else
+        {
+            m_NetworkCharacterController.maxSpeed = m_MoveSpeed;
         }
     }
 
@@ -28,9 +70,18 @@ public class Player : NetworkBehaviour
     {
         if (HasInputAuthority)
         {
-            Camera.main.transform.localPosition = Vector3.zero;
-            Camera.main.transform.localRotation = Quaternion.identity;
+            m_PlayerCamera.transform.localPosition = Vector3.zero;
+            m_PlayerCamera.transform.localRotation = Quaternion.identity;
         }
+
+        AudioListener listener = m_PlayerCamera.GetComponent<AudioListener>();
+
+        if (listener != null)
+        {
+            listener.enabled = HasInputAuthority;
+        }
+
+        m_PlayerCamera.enabled = HasInputAuthority;
     }
 
     private void HandleAim(NetworkInputData inputData)
@@ -40,31 +91,92 @@ public class Player : NetworkBehaviour
 
     private void HandleFire(NetworkInputData inputData)
     {
-        
+        NetworkButtons pressed = inputData.Buttons.GetPressed(_previousButtons);
+
+        if (!pressed.IsSet(PlayerButtons.Fire))
+            return;
+
+        Ray ray = m_PlayerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+
+        Debug.DrawRay(
+    ray.origin,
+    ray.direction * 100f,
+    Color.red,
+    1f);
+
+        if (Runner.LagCompensation.Raycast(
+                ray.origin,
+                ray.direction,
+                100f,
+                Object.InputAuthority,
+                out var hit))
+        {
+            Player player = hit.GameObject.GetComponentInParent<Player>();
+
+            if (player != null && player != this)
+            {
+                player.TakeDamage(25);
+
+                Debug.Log($"Hit {player.Object.Id}");
+            }
+        }
     }
 
     private void HandleJump(NetworkInputData inputData)
     {
-        bool jumpPressedThisFrame = inputData.Jump && !_previousJump;
+        NetworkButtons pressed = inputData.Buttons.GetPressed(_previousButtons);
 
-        if (m_NetworkCharacterController.Grounded && jumpPressedThisFrame)
+        if (pressed.IsSet(PlayerButtons.Jump))
         {
-            float impulse = Mathf.Sqrt(-2f * m_NetworkCharacterController.gravity * m_JumpHeight);
-            m_NetworkCharacterController.Jump(false, impulse);
-        }
+            if (m_NetworkCharacterController.Grounded)
+            {
+                float impulse = Mathf.Sqrt(
+                    -2f * m_NetworkCharacterController.gravity * m_JumpHeight);
 
-        _previousJump = inputData.Jump;
+                m_NetworkCharacterController.Jump(false, impulse);
+            }
+        }
     }
 
     private void HandleMovement(NetworkInputData inputData)
     {
-        Vector3 move = new Vector3(
-            inputData.MoveDirection.x,
-            0,
-            inputData.MoveDirection.y);
+        Vector3 forward = transform.forward;
+        Vector3 right = transform.right;
 
-        move = Vector3.ClampMagnitude(move, 1f);
+        forward.y = 0;
+        right.y = 0;
+
+        forward.Normalize();
+        right.Normalize();
+
+        Vector3 move =
+            forward * inputData.MoveDirection.y +
+            right * inputData.MoveDirection.x;
 
         m_NetworkCharacterController.Move(move);
+    }
+
+    public void TakeDamage(int damage)
+    {
+        if (!HasStateAuthority)
+            return;
+
+        Health -= damage;
+
+        Debug.Log($"{Object.Id} Health: {Health}");
+
+        if (Health <= 0)
+        {
+            Debug.Log($"{Object.Id} Died");
+            Die();
+        }
+    }
+
+    private void Die()
+    {
+        if (!HasStateAuthority)
+            return;
+
+        Runner.Despawn(Object);
     }
 }
