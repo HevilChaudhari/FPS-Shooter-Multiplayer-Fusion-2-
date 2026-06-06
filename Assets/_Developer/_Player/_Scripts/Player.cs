@@ -3,6 +3,10 @@ using UnityEngine;
 
 public class Player : NetworkBehaviour
 {
+    [Networked]
+    public int Health { get; set; } = 100;
+
+
     [SerializeField] private float m_MoveSpeed = 5f;
     [SerializeField] private float m_SprintMoveSpeed = 10f;
     [SerializeField] private float m_RotationSpeed = 720f;
@@ -10,8 +14,11 @@ public class Player : NetworkBehaviour
     [SerializeField] private float m_GravityScale = 1f;
     [SerializeField] private float m_MouseSensitivity = 0.1f;
 
-    [Networked]
-    public int Health { get; set; } = 100;
+    [SerializeField] private Transform m_BarrelPoint;
+
+    [Header("Bullet Tracer")]
+    [SerializeField] private BulletTracer m_BulletTracerPrefab;
+
 
     private float _pitch;
 
@@ -21,10 +28,25 @@ public class Player : NetworkBehaviour
 
     private NetworkButtons _previousButtons;
 
+    private void Awake()
+    {
+        if (m_PlayerCamera == null)
+        {
+            Debug.LogError($"Missing PlayerCamera on '{name}'. Assign the camera in the Player prefab.", this);
+        }
+
+        if (m_NetworkCharacterController == null)
+        {
+            Debug.LogError($"Missing NetworkCharacterController on '{name}'. Assign the controller in the Player prefab.", this);
+        }
+    }
+
     public override void FixedUpdateNetwork()
     {
-        if (GetInput(out NetworkInputData inputData))
-        {
+
+        if (!GetInput(out NetworkInputData inputData))
+            return;
+
             HandleJump(inputData);
             HandleLook(inputData);
             HandleMovement(inputData);
@@ -33,7 +55,6 @@ public class Player : NetworkBehaviour
             HandleSprint(inputData);
 
             _previousButtons = inputData.Buttons;
-        }
     }
 
     private void HandleLook(NetworkInputData inputData)
@@ -57,7 +78,8 @@ public class Player : NetworkBehaviour
     {
         if(inputData.Buttons.IsSet(PlayerButtons.Sprint))
         {
-            Debug.Log("Sprinting");
+            if(HasInputAuthority)
+                Debug.Log("Sprinting");
             m_NetworkCharacterController.maxSpeed = m_SprintMoveSpeed;
         }
         else
@@ -68,11 +90,13 @@ public class Player : NetworkBehaviour
 
     public override void Spawned()
     {
-        if (HasInputAuthority)
+        if (HasInputAuthority) 
         {
             m_PlayerCamera.transform.localPosition = Vector3.zero;
             m_PlayerCamera.transform.localRotation = Quaternion.identity;
         }
+
+        
 
         AudioListener listener = m_PlayerCamera.GetComponent<AudioListener>();
 
@@ -99,10 +123,13 @@ public class Player : NetworkBehaviour
         Ray ray = m_PlayerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
 
         Debug.DrawRay(
-    ray.origin,
-    ray.direction * 100f,
-    Color.red,
-    1f);
+        ray.origin,
+        ray.direction * 100f,
+        Color.red,
+        1f);
+
+
+        Vector3 hitPoint = Vector3.zero;
 
         if (Runner.LagCompensation.Raycast(
                 ray.origin,
@@ -113,12 +140,34 @@ public class Player : NetworkBehaviour
         {
             Player player = hit.GameObject.GetComponentInParent<Player>();
 
+            hitPoint = hit.Point;
+
             if (player != null && player != this)
             {
                 player.TakeDamage(25);
 
-                Debug.Log($"Hit {player.Object.Id}");
+                if (Runner.IsForward)
+                    Debug.Log($"Hit {player.Object.Id}");
             }
+            else 
+            {
+                if (Runner.IsForward)
+                    Debug.Log($"Hit something else {hit.GameObject.name}");
+            }
+        }
+        else
+        {
+            if (Runner.IsForward)
+                Debug.Log("Missed");
+
+            hitPoint = hitPoint = ray.origin + ray.direction * 1000f;
+        }
+
+        if (HasStateAuthority)
+        {
+            RPC_SpawnTracer(
+                m_BarrelPoint.position,
+                hitPoint);
         }
     }
 
@@ -170,6 +219,22 @@ public class Player : NetworkBehaviour
             Debug.Log($"{Object.Id} Died");
             Die();
         }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_SpawnTracer(
+    Vector3 startPos,
+    Vector3 endPos)
+    {
+        BulletTracer tracer =
+            Instantiate(
+                m_BulletTracerPrefab,
+                startPos,
+                Quaternion.identity);
+
+        tracer.Initialize(
+            endPos,
+            300f);
     }
 
     private void Die()
